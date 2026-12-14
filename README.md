@@ -57,3 +57,7 @@ After any change to the code, run `clasp push` again.
 | `Sidebar.html` | The side panel. |
 | `appsscript.json` | Manifest. The script asks only for the current spreadsheet, creating Docs, and showing a panel. |
 | `test/addresses.test.js` | Tests for `Addresses.gs`; run them with `npm test`. |
+
+## License
+
+[MIT](LICENSE)
