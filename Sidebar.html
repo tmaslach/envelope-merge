@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_blank">
+<meta charset="UTF-8">
+<style>
+    body { font-family: Arial, sans-serif; font-size: 13px; color: #202124; margin: 0; padding: 12px; }
+    h2 { font-size: 13px; margin: 16px 0 6px; }
+    h2:first-child { margin-top: 0; }
+    label { display: block; margin: 8px 0 3px; color: #444; }
+    select, input[type="number"], input[type="text"], textarea { box-sizing: border-box; width: 100%; padding: 6px; font: inherit; border: 1px solid #c4c7c5; border-radius: 4px; }
+    textarea { resize: vertical; }
+    .row { display: flex; gap: 6px; align-items: flex-end; }
+    .row > div { flex: 1; }
+    label.check { display: flex; align-items: center; gap: 6px; color: #202124; }
+    .hint { color: #5f6368; font-size: 12px; margin: 4px 0 0; }
+    .warning { color: #b06000; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    td { padding: 3px 4px; border-bottom: 1px solid #eee; vertical-align: top; }
+    td:first-child { color: #5f6368; width: 20px; }
+    td:last-child { width: 118px; }
+    td select { padding: 3px; font-size: 12px; }
+    td select.unused { color: #80868b; }
+    .problem { display: flex; gap: 6px; margin: 6px 0; padding: 6px 8px; border-radius: 4px; background: #fef7e0; color: #8a5300; }
+    button { font: inherit; padding: 8px 14px; border-radius: 4px; border: 1px solid #c4c7c5; background: #fff; cursor: pointer; }
+    button.primary { background: #1a73e8; border-color: #1a73e8; color: #fff; width: 100%; margin-top: 16px; }
+    button:disabled { opacity: 0.6; cursor: default; }
+    #status { margin-top: 10px; }
+    #status.error { color: #c5221f; }
+    .pager { display: flex; align-items: center; gap: 4px; margin: 8px 0 4px; }
+    .pager span { flex: 1; text-align: center; font-weight: bold; }
+    .pager button { padding: 6px 0; width: 38px; font-size: 16px; line-height: 1; }
+    #envelope { position: relative; overflow: hidden; background: #fff; border: 1px solid #9aa0a6; border-radius: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+    #envelope div { position: absolute; white-space: nowrap; }
+    #envelope.stale { opacity: 0.5; }
+    [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+    <h2>Addresses</h2>
+    <p class="hint" id="summary">Reading the sheet…</p>
+    <p class="problem" id="problem" hidden><span aria-hidden="true">⚠</span><span id="problemText"></span></p>
+    <table id="columns"></table>
+    <p class="hint" id="mappingNote">Choose what each column of the sheet holds, or "Not used".</p>
+    <p class="hint">
+        <button type="button" id="refresh">Read the sheet again</button>
+        <button type="button" id="guess">Guess the columns again</button>
+    </p>
+    <label for="skipRows">Rows to ignore</label>
+    <input type="text" id="skipRows" placeholder="1-3, 5, 7-10" autocomplete="off">
+    <p class="hint" id="skipHint">Row numbers as the spreadsheet shows them. Leave empty to use every row.</p>
+
+    <h2>Envelope</h2>
+    <label for="size">Size</label>
+    <select id="size"></select>
+    <div class="row" id="customSize" hidden>
+        <div><label for="customWidth">Width</label><input type="number" id="customWidth" min="0" step="any"></div>
+        <div><label for="customHeight">Height</label><input type="number" id="customHeight" min="0" step="any"></div>
+        <div><label for="customUnit">Unit</label><select id="customUnit"><option value="in">inches</option><option value="mm">mm</option></select></div>
+    </div>
+    <p class="hint" id="customHint" hidden>Width × height as you read the envelope, 3 to 15 inches.</p>
+
+    <label for="returnAddress">Return address (optional)</label>
+    <textarea id="returnAddress" rows="3" placeholder="Jane Smith&#10;123 Main Street&#10;New York, NY 10001"></textarea>
+    <p class="hint">Goes in the top left corner of every envelope.</p>
+
+    <label for="recipientLeft">Recipient indent (inches from the left edge)</label>
+    <input type="number" id="recipientLeft" min="0" max="15" step="0.05" placeholder="Automatic">
+    <p class="hint">Leave empty to start the recipient 40% of the way across.</p>
+
+    <h2>Text</h2>
+    <label for="font">Font</label>
+    <select id="font"></select>
+    <div id="otherFont" hidden>
+        <label for="customFont">Font name, as Google Docs lists it</label>
+        <input type="text" id="customFont" maxlength="40" placeholder="Josefin Sans">
+    </div>
+    <div class="row">
+        <div><label for="recipientSize">Recipient size</label><input type="number" id="recipientSize" min="8" max="36" step="0.5"></div>
+        <div><label for="returnSize">Return size</label><input type="number" id="returnSize" min="6" max="18" step="0.5"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="boldName"> Bold the first line (the name)</label>
+    <label for="style">Address style</label>
+    <select id="style">
+        <option value="US">US (City, State ZIP)</option>
+        <option value="UK">UK (TOWN, then POSTCODE)</option>
+    </select>
+
+    <h2>Preview</h2>
+    <div id="envelope" role="img" aria-label="Preview of one envelope"></div>
+    <div class="pager">
+        <button type="button" id="first" title="First envelope" aria-label="First envelope">⏮</button>
+        <button type="button" id="previous" title="Previous envelope" aria-label="Previous envelope">◀</button>
+        <span id="previewPage">&nbsp;</span>
+        <button type="button" id="next" title="Next envelope" aria-label="Next envelope">▶</button>
+        <button type="button" id="last" title="Last envelope" aria-label="Last envelope">⏭</button>
+    </div>
+    <p class="hint">Use the arrows, or the left and right arrow keys, to go through every envelope. Positions match the document; letter shapes and exact line heights may differ slightly.</p>
+
+    <button type="button" class="primary" id="create" disabled>Create envelopes</button>
+    <div id="status" role="status"></div>
+
+<script>
+    var $ = function (id) { return document.getElementById(id); };
+    var FIELDS = ['skipRows', 'size', 'customWidth', 'customHeight', 'customUnit', 'returnAddress', 'recipientLeft', 'font', 'recipientSize', 'returnSize', 'style'];
+    var settingsShown = false;
+
+    function setStatus(text, isError) {
+        $('status').textContent = text;
+        $('status').className = isError ? 'error' : '';
+    }
+
+    function addOption(select, value, text) {
+        var option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        select.appendChild(option);
+    }
+
+    var OTHER_FONT = 'other';
+    var standardFonts = {};
+    var fontsRequested = {};
+
+    function updateOtherFont() {
+        $('otherFont').hidden = $('font').value !== OTHER_FONT;
+    }
+
+    function chosenFont() {
+        return $('font').value === OTHER_FONT ? $('customFont').value.trim() : $('font').value;
+    }
+
+    // Fetch a font from Google Fonts so the preview can show it and measure
+    // it. Returns a promise that settles once the font is ready (or cannot be had).
+    function requestFont(name) {
+        if (!name || standardFonts[name] || !/^[A-Za-z0-9 ]+$/.test(name)) return Promise.resolve();
+        if (!fontsRequested[name]) {
+            fontsRequested[name] = new Promise(function (resolve) {
+                var link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = 'https://fonts.googleapis.com/css?family=' + name.replace(/ /g, '+') + ':400,700&display=swap';
+                link.onload = function () {
+                    var loads = document.fonts
+                        ? [document.fonts.load('400 20px "' + name + '"'), document.fonts.load('700 20px "' + name + '"')]
+                        : [];
+                    Promise.all(loads).then(resolve, resolve);
+                };
+                link.onerror = resolve;
+                document.head.appendChild(link);
+            });
+        }
+        return fontsRequested[name];
+    }
+
+    // The average width of a letter in the addresses, as a share of the font
+    // size, measured in the font they will be printed in. The script uses it
+    // to decide when a line is too long and the text has to be smaller.
+    var letterWidths = {};
+
+    function letterWidthKey() {
+        return chosenFont() + '|' + $('boldName').checked;
+    }
+
+    function measureLetterWidth(result) {
+        var context = document.createElement('canvas').getContext('2d');
+        var family = '"' + result.font + '", Arial, sans-serif';
+        var width = 0;
+        var letters = 0;
+        result.envelopes.slice(0, 300).forEach(function (envelope) {
+            envelope.lines.forEach(function (line, i) {
+                context.font = (result.boldName && i === 0 ? 'bold ' : '') + '100px ' + family;
+                width += context.measureText(line).width / 100;
+                letters += line.length;
+            });
+        });
+        // A little extra, since single lines differ from the average
+        return letters > 0 ? Math.min(Math.max(width / letters * 1.06, 0.2), 1) : null;
+    }
+
+    function updateCustomSize() {
+        var custom = $('size').value === 'custom';
+        $('customSize').hidden = !custom;
+        $('customHint').hidden = !custom;
+    }
+
+    var columnsKey = '';
+
+    // The table of sheet columns, each with a choice of what it holds
+    function showColumns(data, keepChoices) {
+        var note = 'Choose what each column of the sheet holds, or "Not used".';
+        if (data.headingsAdded) note += ' The first row was read as an address, not as headings.';
+        if (data.guessed) note += ' The headings were not recognised, so the columns were guessed from their order.';
+        if (data.remembered) note += ' These are the choices you made last time for this sheet.';
+        $('mappingNote').textContent = note;
+
+        // Reading the same sheet again keeps the choices made in the panel
+        if (keepChoices && data.columnsKey === columnsKey && $('columns').rows.length === data.headings.length) return;
+        columnsKey = data.columnsKey;
+
+        var table = $('columns');
+        table.textContent = '';
+        data.headings.forEach(function (entry, index) {
+            var row = table.insertRow();
+            row.insertCell().textContent = entry.column;
+            row.insertCell().textContent = entry.heading;
+            var select = document.createElement('select');
+            select.setAttribute('aria-label', 'What column ' + entry.column + ' holds');
+            select.dataset.column = index;
+            addOption(select, '', 'Not used');
+            data.fields.forEach(function (field) { addOption(select, field.key, field.label); });
+            select.value = entry.field;
+            select.className = entry.field ? '' : 'unused';
+            select.addEventListener('change', function () { columnChosen(select); });
+            row.insertCell().appendChild(select);
+        });
+    }
+
+    function columnSelects() {
+        return Array.prototype.slice.call($('columns').querySelectorAll('select'));
+    }
+
+    // A field belongs to one column: choosing it here takes it away from any other
+    function columnChosen(changed) {
+        columnSelects().forEach(function (select) {
+            if (select !== changed && changed.value !== '' && select.value === changed.value) select.value = '';
+            select.className = select.value ? '' : 'unused';
+        });
+        schedulePreview(0);
+    }
+
+    // The choices as { field: columnIndex }
+    function chosenColumns() {
+        var columns = {};
+        columnSelects().forEach(function (select) {
+            if (select.value !== '') columns[select.value] = Number(select.dataset.column);
+        });
+        return columns;
+    }
+
+    // The line under the heading and, when something is missing, the warning
+    function showSummary(result) {
+        var count = result.envelopes.length;
+        var plural = function (n, word) { return n + ' ' + word + (n === 1 ? '' : (word === 'address' ? 'es' : 's')); };
+        $('summary').textContent = plural(count, 'envelope') + ' from "' + result.sheetName + '".';
+
+        var problem = '';
+        if (result.missing.length > 0) {
+            var last = result.missing[result.missing.length - 1];
+            var list = result.missing.length > 1 ? result.missing.slice(0, -1).join(', ') + ' or ' + last : last;
+            problem = 'No column is set for ' + list + '. Choose one below.';
+        } else if (result.incomplete > 0) {
+            problem = plural(result.incomplete, 'address') + (result.incomplete === 1 ? ' is' : ' are') + ' missing a name, street, city or ZIP. Check the columns below, or ignore those rows.';
+        }
+        if (count === 0) problem = (problem ? problem + ' ' : '') + 'There is nothing to print yet.';
+        $('problem').hidden = problem === '';
+        $('problemText').textContent = problem;
+    }
+
+    function showSettings(data) {
+        if (settingsShown) return; // keep what has been typed when the sheet is read again
+        settingsShown = true;
+        data.sizes.forEach(function (size) { addOption($('size'), size.key, size.name); });
+        addOption($('size'), 'custom', 'Custom size…');
+        data.fontGroups.forEach(function (group, index) {
+            var optgroup = document.createElement('optgroup');
+            optgroup.label = group.label;
+            group.fonts.forEach(function (font) {
+                addOption(optgroup, font, font);
+                if (index === 0) standardFonts[font] = true;
+            });
+            $('font').appendChild(optgroup);
+        });
+        addOption($('font'), OTHER_FONT, 'Other…');
+        FIELDS.forEach(function (field) { $(field).value = data.settings[field]; });
+        $('boldName').checked = data.settings.boldName;
+        if ($('font').value !== data.settings.font) {
+            // A font that was typed in last time
+            $('font').value = OTHER_FONT;
+            $('customFont').value = data.settings.font;
+        }
+        updateCustomSize();
+        updateOtherFont();
+    }
+
+    function readSettings() {
+        var settings = {};
+        FIELDS.forEach(function (field) { settings[field] = $(field).value; });
+        settings.font = chosenFont();
+        settings.boldName = $('boldName').checked;
+        settings.columns = chosenColumns();
+        settings.columnsKey = columnsKey;
+        // Left out until it has been measured; the script then uses a safe value
+        if (letterWidths[letterWidthKey()]) settings.letterWidth = letterWidths[letterWidthKey()];
+        return settings;
+    }
+
+    var preview = null; // every envelope, as last sent by the script
+    var previewIndex = 0;
+    var previewRun = 0;
+    var previewTimer = null;
+
+    // Draw the envelope at previewIndex
+    function drawPreview() {
+        if (!preview) return;
+        var count = preview.envelopes.length;
+        previewIndex = Math.min(Math.max(previewIndex, 0), Math.max(count - 1, 0));
+        var shown = preview.envelopes[previewIndex] || { lines: [] };
+
+        var envelope = $('envelope');
+        var scale = envelope.clientWidth / preview.pageWidth; // screen pixels per point
+        envelope.textContent = '';
+        envelope.style.height = Math.round(preview.pageHeight * scale) + 'px';
+        envelope.style.fontFamily = '"' + preview.font + '", Arial, sans-serif';
+
+        var place = function (text, left, top, size, bold) {
+            var line = document.createElement('div');
+            line.textContent = text;
+            line.style.left = left * scale + 'px';
+            line.style.top = top * scale + 'px';
+            line.style.fontSize = size * scale + 'px';
+            line.style.lineHeight = preview.lineHeight;
+            line.style.fontWeight = bold ? 'bold' : 'normal';
+            envelope.appendChild(line);
+        };
+        preview.returnLines.forEach(function (text, i) {
+            place(text, preview.margin, preview.margin + i * preview.returnSize * preview.lineHeight, preview.returnSize, false);
+        });
+        shown.lines.forEach(function (text, i) {
+            place(text, shown.left, shown.top + i * shown.size * preview.lineHeight, shown.size, preview.boldName && i === 0);
+        });
+
+        var skipHint = 'Row numbers as the spreadsheet shows them. Leave empty to use every row.';
+        if (preview.invalidRows.length > 0) {
+            skipHint = 'Could not read: ' + preview.invalidRows.join(', ') + '. Use numbers and ranges such as 1-3, 5, 7-10.';
+        } else if ($('skipRows').value.trim() !== '') {
+            skipHint = preview.ignored + ' row' + (preview.ignored === 1 ? '' : 's') + ' ignored; ' + count + ' envelope' + (count === 1 ? '' : 's') + ' will be made.';
+        }
+        $('skipHint').textContent = skipHint;
+        $('skipHint').className = 'hint' + (preview.invalidRows.length > 0 ? ' warning' : '');
+        showSummary(preview);
+        $('create').disabled = count === 0;
+
+        $('previewPage').textContent = count === 0 ? 'No addresses' : 'Envelope ' + (previewIndex + 1) + ' of ' + count;
+        $('first').disabled = $('previous').disabled = previewIndex <= 0;
+        $('last').disabled = $('next').disabled = previewIndex >= count - 1;
+    }
+
+    // Ask for the preview again, shortly after the last change
+    function schedulePreview(delay) {
+        clearTimeout(previewTimer);
+        $('envelope').className = 'stale';
+        previewTimer = setTimeout(function () {
+            var run = ++previewRun;
+            google.script.run
+                .withSuccessHandler(function (result) {
+                    if (run !== previewRun) return; // something changed while this was on its way
+                    preview = result;
+                    $('envelope').className = '';
+                    drawPreview();
+                    // Once the font is here, measure it. If the script assumed
+                    // a different width, ask again so the text sizes are right.
+                    var key = letterWidthKey();
+                    requestFont(result.font).then(function () {
+                        if (run !== previewRun) return;
+                        drawPreview();
+                        var measured = measureLetterWidth(result);
+                        if (measured && Math.abs(measured - result.letterWidth) / result.letterWidth > 0.03) {
+                            letterWidths[key] = measured;
+                            schedulePreview(0);
+                        }
+                    });
+                })
+                .withFailureHandler(function (error) {
+                    if (run === previewRun) setStatus('Could not make the preview: ' + error.message, true);
+                })
+                .getPreview(readSettings());
+        }, delay);
+    }
+
+    // Move through the envelopes; nothing is fetched, so this is instant
+    function showEnvelope(index) {
+        previewIndex = index;
+        drawPreview();
+    }
+
+    // Read the sheet. guessAgain throws away the column choices, in the panel
+    // and remembered, and works the columns out from the headings again.
+    function load(guessAgain) {
+        $('refresh').disabled = $('guess').disabled = true;
+        google.script.run
+            .withSuccessHandler(function (data) {
+                $('refresh').disabled = $('guess').disabled = false;
+                showSettings(data);
+                showColumns(data, !guessAgain);
+                schedulePreview(0);
+            })
+            .withFailureHandler(function (error) {
+                $('refresh').disabled = $('guess').disabled = false;
+                setStatus('Could not read the sheet: ' + error.message, true);
+            })
+            .getPanelData(!!guessAgain);
+    }
+
+    function create() {
+        var settings = readSettings();
+        $('create').disabled = true;
+        setStatus('Making the document…', false);
+        google.script.run
+            .withSuccessHandler(function (result) {
+                $('create').disabled = false;
+                var status = $('status');
+                status.className = '';
+                status.textContent = result.count + ' envelope' + (result.count === 1 ? '' : 's') + ' made: ';
+                var link = document.createElement('a');
+                link.href = result.url;
+                link.textContent = result.name;
+                status.appendChild(link);
+            })
+            .withFailureHandler(function (error) {
+                $('create').disabled = false;
+                setStatus(error.message, true);
+            })
+            .createEnvelopes(settings);
+    }
+
+    $('size').addEventListener('change', updateCustomSize);
+    $('font').addEventListener('change', updateOtherFont);
+    $('boldName').addEventListener('change', function () { schedulePreview(0); });
+    $('customFont').addEventListener('input', function () { schedulePreview(800); });
+    FIELDS.forEach(function (field) {
+        $(field).addEventListener('input', function () { schedulePreview(500); });
+    });
+    $('first').addEventListener('click', function () { showEnvelope(0); });
+    $('previous').addEventListener('click', function () { showEnvelope(previewIndex - 1); });
+    $('next').addEventListener('click', function () { showEnvelope(previewIndex + 1); });
+    $('last').addEventListener('click', function () { showEnvelope(Infinity); });
+    document.addEventListener('keydown', function (event) {
+        // Not while typing: the arrow keys move the cursor there
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+        if (event.key === 'ArrowLeft') showEnvelope(previewIndex - 1);
+        if (event.key === 'ArrowRight') showEnvelope(previewIndex + 1);
+    });
+    $('refresh').addEventListener('click', function () { load(false); });
+    $('guess').addEventListener('click', function () { load(true); });
+    $('create').addEventListener('click', create);
+    load(false);
+</script>
+</body>
+</html>

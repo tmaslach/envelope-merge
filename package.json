@@ -1,0 +1,9 @@
+{
+  "name": "envelope-merge",
+  "private": true,
+  "description": "Google Sheets script that turns a sheet of addresses into a Google Doc of envelopes.",
+  "scripts": {
+    "test": "node --test test/",
+    "push": "clasp push"
+  }
+}
